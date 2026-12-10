@@ -124,15 +124,15 @@ async fn test_select_instance_skips_disabled_instances() {
     local.add_instance(active);
 
     for _ in 0..5 {
-        let picked = service
-            .select_instance("drain-svc")
-            .await
-            .unwrap()
-            .unwrap();
+        let picked = service.select_instance("drain-svc").await.unwrap().unwrap();
         assert_eq!(picked.service_id, "inst-active");
     }
 
     local.remove_instance("drain-svc", "inst-active");
     sleep(Duration::from_millis(50)).await;
-    assert!(service.select_instance("drain-svc").await.unwrap().is_none());
+    assert!(service
+        .select_instance("drain-svc")
+        .await
+        .unwrap()
+        .is_none());
 }
