@@ -67,8 +67,15 @@ impl EtcdRegistry {
     }
 
     fn is_auth_expired(error: &etcd_client::Error) -> bool {
-        // gRPC UNAUTHENTICATED = 16. PermissionDenied is not a token expiry.
-        matches!(error, etcd_client::Error::GRpcStatus(status) if status.code() as i32 == 16)
+        // gRPC UNAUTHENTICATED = 16; etcd v3 某些场景返回 Unknown(2) 并携带 "etcdserver: invalid auth token"。
+        // PermissionDenied(7) 表示权限不足而非 token 过期，不能盲目刷新。
+        matches!(
+            error,
+            etcd_client::Error::GRpcStatus(status)
+                if status.code() as i32 == 16
+                    || (status.code() as i32 != 7
+                        && status.message().contains("invalid auth token"))
+        )
     }
 
     async fn refresh_auth(&self, failed_epoch: u64) -> RegistryResult<()> {
@@ -78,12 +85,20 @@ impl EtcdRegistry {
         }
         let client = self.get_or_connect_client().await?;
         // refresh_token updates the token shared by all clones, including leases.
-        tokio::time::timeout(self.op_timeout(), client.refresh_token())
+        let res = tokio::time::timeout(self.op_timeout(), client.refresh_token())
             .await
-            .map_err(|_| RegistryError::timeout("etcd authentication refresh timeout"))?
-            .map_err(|error| {
-                RegistryError::connection(format!("etcd authentication refresh failed: {error}"))
-            })?;
+            .map_err(|_| RegistryError::timeout("etcd authentication refresh timeout"))
+            .and_then(|r| {
+                r.map_err(|error| {
+                    RegistryError::connection(format!(
+                        "etcd authentication refresh failed: {error}"
+                    ))
+                })
+            });
+        if res.is_err() {
+            *self.client.lock().await = None;
+        }
+        res?;
         self.auth_epoch
             .fetch_add(1, std::sync::atomic::Ordering::Release);
         tracing::info!("etcd authentication refreshed");
@@ -553,5 +568,27 @@ impl Registry for EtcdRegistry {
         });
 
         Ok(Box::pin(ReceiverStream::new(rx)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::EtcdRegistry;
+
+    #[test]
+    fn detects_etcd_invalid_auth_token_on_unknown_and_unauthenticated() {
+        let unknown = etcd_client::Error::GRpcStatus(tonic::Status::unknown(
+            "etcdserver: invalid auth token",
+        ));
+        assert!(EtcdRegistry::is_auth_expired(&unknown));
+
+        let unauth =
+            etcd_client::Error::GRpcStatus(tonic::Status::unauthenticated("token expired"));
+        assert!(EtcdRegistry::is_auth_expired(&unauth));
+
+        let denied = etcd_client::Error::GRpcStatus(tonic::Status::permission_denied(
+            "etcdserver: invalid auth token",
+        ));
+        assert!(!EtcdRegistry::is_auth_expired(&denied));
     }
 }
