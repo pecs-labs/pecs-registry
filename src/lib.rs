@@ -5,6 +5,7 @@ pub mod discover;
 pub mod error;
 pub mod instance;
 pub mod provider;
+pub mod resource;
 pub mod selector;
 pub mod traits;
 
@@ -16,6 +17,7 @@ pub use discover::ServiceDiscover;
 pub use error::{RegistryError, RegistryResult};
 pub use instance::{Endpoint, ServiceInstance};
 pub use provider::*;
+pub use resource::ResourceNamespace;
 pub use selector::{
     ConsistentHashSelector, P2CGuard, P2CSelector, RandomSelector, RoundRobinSelector,
     SelectContext, Selector, TagFilterSelector, WeightedRoundRobinSelector,

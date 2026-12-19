@@ -108,6 +108,11 @@ impl Default for RegistryConfig {
 }
 
 impl RegistryConfig {
+    /// 返回该注册 group 的统一环境资源命名空间。
+    pub fn resource_namespace(&self) -> crate::ResourceNamespace {
+        crate::ResourceNamespace::new(&self.namespace, &self.group)
+    }
+
     /// 是否配置了有效的用户名与密码认证凭据（任一为空则视为不启用密码认证）
     pub fn has_auth_credentials(&self) -> bool {
         self.user.as_ref().is_some_and(|u| !u.trim().is_empty())
