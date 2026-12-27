@@ -2,3 +2,10 @@
 Cargo.lock
 *.log
 .DS_Store
+
+# 禁止提交任何依赖 lock 文件
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+bun.lock
+bun.lockb
